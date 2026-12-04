@@ -11,7 +11,9 @@
 #   exos_add_firmware(<name> [SOURCES] <sources...>)
 #                         Builds <name>.elf (and .hex/.bin, .uf2 when the board
 #                         has a UF2 bootloader). The application's main() is the
-#                         kernel's initial thread.
+#                         kernel's initial thread. With a UF2 bootloader also
+#                         adds <name>-flash and <name>-run (flash, then show
+#                         the console).
 #   exos_add_app(...)     Same thing, so a CMakeLists written for the host
 #                         virtual board builds unchanged for a board.
 #
@@ -160,10 +162,19 @@ function(exos_add_firmware TARGET)
 				${_out}.bin ${_out}.uf2
 			VERBATIM)
 
-		# <name>-flash: copy the .uf2 to the board's bootloader drive
+		# <name>-flash: copy the .uf2 to the board's bootloader drive, asking
+		# the running firmware for the bootloader first (see uf2_flash.py)
+		set(_flash ${Python3_EXECUTABLE} ${EXOS_SDK_ROOT}/cmake/tools/uf2_flash.py ${_out}.uf2
+			$<$<BOOL:${EXOS_UF2_VOLUME}>:--volume=${EXOS_UF2_VOLUME}>
+			$<$<BOOL:${EXOS_SERIAL_PORT}>:--port=${EXOS_SERIAL_PORT}>)
 		add_custom_target(${TARGET}-flash
-			COMMAND ${CMAKE_COMMAND} -DUF2=${_out}.uf2 -DUF2_VOLUME=${EXOS_UF2_VOLUME}
-				-P ${EXOS_SDK_ROOT}/cmake/tools/flash_uf2.cmake
+			COMMAND ${_flash}
+			DEPENDS ${TARGET}
+			USES_TERMINAL
+			VERBATIM)
+		# <name>-run: the same, then show the board's console until interrupted
+		add_custom_target(${TARGET}-run
+			COMMAND ${_flash} --monitor
 			DEPENDS ${TARGET}
 			USES_TERMINAL
 			VERBATIM)
@@ -177,3 +188,5 @@ endfunction()
 
 set(EXOS_UF2_VOLUME "" CACHE PATH
 	"Mount point of the UF2 bootloader drive for the <name>-flash targets (auto-detected if empty)")
+set(EXOS_SERIAL_PORT "" CACHE FILEPATH
+	"Serial port of the board's usb console for the <name>-flash / -run targets (auto-detected if empty)")
