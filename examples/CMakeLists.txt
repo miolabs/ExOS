@@ -6,3 +6,9 @@
 
 exos_add_app(blink         SOURCES blink/main.c)
 exos_add_app(hello_service SOURCES hello_service/main.c hello_service/service.c)
+
+# Firmware only: never returns (a host process has its console already).
+#   console         prints a counter and echoes its input, to try a board's console
+if(CMAKE_CROSSCOMPILING)
+	exos_add_app(console SOURCES console/main.c)
+endif()

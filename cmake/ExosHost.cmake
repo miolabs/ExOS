@@ -21,9 +21,9 @@
 # Both tiers agree on the shared struct ABI (thread_t, io_entry_t, ...), which
 # use only plain int/long/pointer types.
 
-# Repo root that contains the exos/ source tree.
-get_filename_component(EXOS_SDK_ROOT "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
-set(EXOS_K "${EXOS_SDK_ROOT}/exos")
+# EXOS_SDK_ROOT, EXOS_K and the portable source list (shared with the firmware
+# build, see ExosTarget.cmake).
+include(${CMAKE_CURRENT_LIST_DIR}/ExosSources.cmake)
 
 # Flags shared by every ExOS TU and re-exported to apps (see INTERFACE below).
 #  -fms-extensions : exos uses anonymous struct members (node_t;).
@@ -62,38 +62,6 @@ set(EXOS_HOST_DEFS
 	EXOS_APP_MAIN=exos_app_main)
 
 # --- portable kernel + POSIX (tier A) -------------------------------------
-
-set(EXOS_PORTABLE_SRCS
-	${EXOS_K}/kernel/startup.c
-	${EXOS_K}/kernel/thread.c
-	${EXOS_K}/kernel/thread_pool.c
-	${EXOS_K}/kernel/event.c
-	${EXOS_K}/kernel/mutex.c
-	${EXOS_K}/kernel/list.c
-	${EXOS_K}/kernel/timer.c
-	${EXOS_K}/kernel/memory.c
-	${EXOS_K}/kernel/io.c
-	${EXOS_K}/kernel/tree.c
-	${EXOS_K}/kernel/port.c
-	${EXOS_K}/kernel/panic.c
-	${EXOS_K}/kernel/types.c
-	${EXOS_K}/kernel/verbose.c
-	${EXOS_K}/kernel/dispatch.c
-	${EXOS_K}/kernel/fifo.c
-	${EXOS_K}/kernel/iobuffer.c
-	${EXOS_K}/kernel/datetime.c
-	${EXOS_K}/kernel/machine/hal.c
-	${EXOS_K}/support/services/init.c
-	${EXOS_K}/kernel/posix/posix.c
-	${EXOS_K}/kernel/posix/pthread.c
-	${EXOS_K}/kernel/posix/pthread_cond.c
-	${EXOS_K}/kernel/posix/pthread_time.c
-	${EXOS_K}/kernel/posix/stdio.c
-	${EXOS_K}/kernel/posix/stdlib.c
-	${EXOS_K}/kernel/posix/string.c
-	${EXOS_K}/kernel/posix/unistd.c
-	${EXOS_K}/kernel/posix/errno.c
-	${EXOS_K}/kernel/posix/fcntl.c)
 
 add_library(exos_host_portable OBJECT ${EXOS_PORTABLE_SRCS})
 target_include_directories(exos_host_portable PRIVATE

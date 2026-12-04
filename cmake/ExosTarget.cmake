@@ -1,0 +1,179 @@
+# ExosTarget.cmake -- build ExOS as firmware for a real board.
+#
+# Used instead of ExosHost.cmake when cross-compiling (see the repo-root
+# CMakeLists.txt): configure with cmake/toolchains/arm-none-eabi.cmake and
+# -DEXOS_BOARD=<board>, where <board> is a directory under exos/bsp/ holding a
+# board.cmake. Defines:
+#
+#   exos::target          INTERFACE lib: kernel + POSIX layer + machine layer +
+#                         drivers + board support, plus the compile and link
+#                         flags (CPU, linker script) an application needs.
+#   exos_add_firmware(<name> [SOURCES] <sources...>)
+#                         Builds <name>.elf (and .hex/.bin, .uf2 when the board
+#                         has a UF2 bootloader). The application's main() is the
+#                         kernel's initial thread.
+#   exos_add_app(...)     Same thing, so a CMakeLists written for the host
+#                         virtual board builds unchanged for a board.
+#
+# A board.cmake sets (usually by including its MCU's machine.cmake):
+#   EXOS_BOARD_CPU_FLAGS      -mcpu=... etc; used to compile and to link
+#   EXOS_BOARD_SRCS           machine layer, drivers and board sources
+#   EXOS_BOARD_DEFS           compile definitions for the ExOS sources
+#   EXOS_BOARD_INCLUDE_DIRS   extra include dirs (exported to the application)
+#   EXOS_BOARD_LINKER_SCRIPT  GNU ld script
+#   EXOS_BOARD_LINK_DIRS      where the script's INCLUDEs are found
+#   EXOS_BOARD_LINK_OPTIONS   extra link options (optional)
+#   EXOS_BOARD_UF2_FAMILY, EXOS_BOARD_UF2_BASE
+#                             set both to also produce a .uf2 (optional)
+
+include(${CMAKE_CURRENT_LIST_DIR}/ExosSources.cmake)
+
+set(EXOS_BOARD_DIR "${EXOS_K}/bsp/${EXOS_BOARD}")
+if(NOT EXISTS "${EXOS_BOARD_DIR}/board.cmake")
+	file(GLOB _boards RELATIVE "${EXOS_K}/bsp" "${EXOS_K}/bsp/*/board.cmake")
+	list(TRANSFORM _boards REPLACE "/board.cmake$" "")
+	message(FATAL_ERROR
+		"EXOS_BOARD='${EXOS_BOARD}' is not a firmware board. Available: ${_boards}")
+endif()
+include("${EXOS_BOARD_DIR}/board.cmake")
+
+# Same dialect flags as the host build (and the SEGGER projects):
+#  -fms-extensions : exos uses anonymous struct members (node_t;).
+#  -fno-builtin    : exos ships its own libc.
+set(EXOS_TARGET_CFLAGS
+	${EXOS_BOARD_CPU_FLAGS}
+	-fms-extensions
+	-fno-builtin
+	-ffunction-sections
+	-fdata-sections
+	-Wno-deprecated-declarations
+	-Wno-pointer-to-int-cast
+	-Wno-int-to-pointer-cast
+	-Wno-pointer-sign)
+
+# The ExOS sources themselves are built like the SEGGER projects build them:
+# unoptimized with DEBUG (asserts, stack fill patterns) for Debug, -O1 for
+# anything else. The kernel has hand written context switch and syscall code,
+# so it does not follow the application's optimization level.
+set(EXOS_TARGET_PRIVATE_CFLAGS
+	$<IF:$<CONFIG:Debug>,-O0;-g3,-O1;-g>)
+
+# NOTE: empty means the board's default, so that a board.cmake can tell (and
+# a change of its default reaches build trees that are already configured)
+set(EXOS_STDOUT "" CACHE STRING
+	"Device the POSIX stdio layer opens for stdout (empty: the board's default)")
+if(EXOS_STDOUT)
+	set(_stdout "${EXOS_STDOUT}")
+else()
+	set(_stdout "${EXOS_BOARD_STDOUT}")
+endif()
+message(STATUS "ExOS stdout: ${_stdout}")
+
+#  EXOS_OLD_TICK_API: periodic tick (SysTick) calling __kernel_tick.
+#  EXOS_NO_NET      : no network stack in this build.
+set(EXOS_TARGET_DEFS
+	EXOS_OLD_TICK_API
+	EXOS_NO_NET
+	STDOUT_STREAM="${_stdout}"
+	$<$<CONFIG:Debug>:DEBUG>
+	${EXOS_BOARD_DEFS})
+
+set(EXOS_TARGET_INCLUDE_DIRS
+	${EXOS_K}/include
+	${EXOS_K}
+	${EXOS_K}/support
+	${EXOS_K}/kernel/driver
+	${EXOS_BOARD_DIR}
+	${EXOS_BOARD_INCLUDE_DIRS})
+
+# --- portable kernel + POSIX ----------------------------------------------
+
+add_library(exos_target_portable OBJECT ${EXOS_PORTABLE_SRCS})
+
+# --- machine layer, drivers, board support ----------------------------------
+
+add_library(exos_target_board OBJECT ${EXOS_BOARD_SRCS})
+
+foreach(_lib exos_target_portable exos_target_board)
+	target_include_directories(${_lib} PRIVATE ${EXOS_TARGET_INCLUDE_DIRS})
+	target_compile_definitions(${_lib} PRIVATE ${EXOS_TARGET_DEFS})
+	target_compile_options(${_lib} PRIVATE ${EXOS_TARGET_CFLAGS} ${EXOS_TARGET_PRIVATE_CFLAGS})
+endforeach()
+
+# --- consumer-facing target -----------------------------------------------
+#
+# As in the host build, the objects are spliced directly into the executable
+# (not archived): EXOS_INITIALIZER nodes and the vector table are referenced by
+# nothing, and weak defaults must lose against strong definitions.
+
+add_library(exos_target INTERFACE)
+add_library(exos::target ALIAS exos_target)
+target_sources(exos_target INTERFACE
+	$<TARGET_OBJECTS:exos_target_portable>
+	$<TARGET_OBJECTS:exos_target_board>)
+target_include_directories(exos_target INTERFACE ${EXOS_TARGET_INCLUDE_DIRS})
+target_compile_options(exos_target INTERFACE ${EXOS_TARGET_CFLAGS})
+# NOTE: -L has to come before -T, the script INCLUDEs files from those dirs
+set(_link_dirs ${EXOS_BOARD_LINK_DIRS})
+list(TRANSFORM _link_dirs PREPEND "-L")
+target_link_options(exos_target INTERFACE
+	${EXOS_BOARD_CPU_FLAGS}
+	-nostdlib
+	-nostartfiles
+	LINKER:--gc-sections
+	${_link_dirs}
+	-T${EXOS_BOARD_LINKER_SCRIPT}
+	${EXOS_BOARD_LINK_OPTIONS})
+# compiler support routines (64 bit division, etc.); exos has its own libc
+target_link_libraries(exos_target INTERFACE gcc)
+
+find_package(Python3 COMPONENTS Interpreter QUIET)
+
+# --- firmware helper --------------------------------------------------------
+
+# exos_add_firmware(<name> [SOURCES] <sources...>)
+function(exos_add_firmware TARGET)
+	cmake_parse_arguments(FW "" "" "SOURCES" ${ARGN})
+	if(NOT FW_SOURCES)
+		set(FW_SOURCES ${FW_UNPARSED_ARGUMENTS})
+	endif()
+
+	add_executable(${TARGET} ${FW_SOURCES})
+	set_target_properties(${TARGET} PROPERTIES SUFFIX ".elf")
+	target_link_libraries(${TARGET} PRIVATE exos::target)
+	target_link_options(${TARGET} PRIVATE
+		LINKER:-Map=$<TARGET_FILE_DIR:${TARGET}>/${TARGET}.map)
+	set_property(TARGET ${TARGET} APPEND PROPERTY LINK_DEPENDS
+		${EXOS_BOARD_LINKER_SCRIPT} ${EXOS_K}/kernel/machine/armv7m/sections.ld)
+
+	set(_out "$<TARGET_FILE_DIR:${TARGET}>/${TARGET}")
+	add_custom_command(TARGET ${TARGET} POST_BUILD
+		COMMAND ${CMAKE_OBJCOPY} -O ihex $<TARGET_FILE:${TARGET}> ${_out}.hex
+		COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE:${TARGET}> ${_out}.bin
+		COMMAND ${CMAKE_SIZE} $<TARGET_FILE:${TARGET}>
+		VERBATIM)
+
+	if(EXOS_BOARD_UF2_FAMILY AND Python3_Interpreter_FOUND)
+		add_custom_command(TARGET ${TARGET} POST_BUILD
+			COMMAND ${Python3_EXECUTABLE} ${EXOS_SDK_ROOT}/cmake/tools/bin2uf2.py
+				--base ${EXOS_BOARD_UF2_BASE} --family ${EXOS_BOARD_UF2_FAMILY}
+				${_out}.bin ${_out}.uf2
+			VERBATIM)
+
+		# <name>-flash: copy the .uf2 to the board's bootloader drive
+		add_custom_target(${TARGET}-flash
+			COMMAND ${CMAKE_COMMAND} -DUF2=${_out}.uf2 -DUF2_VOLUME=${EXOS_UF2_VOLUME}
+				-P ${EXOS_SDK_ROOT}/cmake/tools/flash_uf2.cmake
+			DEPENDS ${TARGET}
+			USES_TERMINAL
+			VERBATIM)
+	endif()
+endfunction()
+
+# Host-compatible spelling: exos_add_app(<name> [SOURCES] <sources...>)
+function(exos_add_app)
+	exos_add_firmware(${ARGN})
+endfunction()
+
+set(EXOS_UF2_VOLUME "" CACHE PATH
+	"Mount point of the UF2 bootloader drive for the <name>-flash targets (auto-detected if empty)")
