@@ -1,8 +1,9 @@
 // Board support for the Seeed Studio XIAO nRF52840
 //
-// Console: uart0 on the D6 (TX) / D7 (RX) pads, opened by the POSIX stdio
-// layer through STDOUT_STREAM (see board.cmake). The usb connector is not a
-// console yet: there is no nRF52 usb device driver in ExOS.
+// Console: opened by the POSIX stdio layer through STDOUT_STREAM (see
+// board.cmake). By default it is a serial port on the usb connector
+// (/dev/usbcdc0, started by usb_console.c); the alternative is uart0 on the
+// D6 (TX) / D7 (RX) pads.
 
 #include "board.h"
 #include <kernel/machine/hal.h>

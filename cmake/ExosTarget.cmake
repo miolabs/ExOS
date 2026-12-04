@@ -58,15 +58,23 @@ set(EXOS_TARGET_CFLAGS
 set(EXOS_TARGET_PRIVATE_CFLAGS
 	$<IF:$<CONFIG:Debug>,-O0;-g3,-O1;-g>)
 
-set(EXOS_STDOUT "${EXOS_BOARD_STDOUT}" CACHE STRING
-	"Device the POSIX stdio layer opens for stdout")
+# NOTE: empty means the board's default, so that a board.cmake can tell (and
+# a change of its default reaches build trees that are already configured)
+set(EXOS_STDOUT "" CACHE STRING
+	"Device the POSIX stdio layer opens for stdout (empty: the board's default)")
+if(EXOS_STDOUT)
+	set(_stdout "${EXOS_STDOUT}")
+else()
+	set(_stdout "${EXOS_BOARD_STDOUT}")
+endif()
+message(STATUS "ExOS stdout: ${_stdout}")
 
 #  EXOS_OLD_TICK_API: periodic tick (SysTick) calling __kernel_tick.
 #  EXOS_NO_NET      : no network stack in this build.
 set(EXOS_TARGET_DEFS
 	EXOS_OLD_TICK_API
 	EXOS_NO_NET
-	STDOUT_STREAM="${EXOS_STDOUT}"
+	STDOUT_STREAM="${_stdout}"
 	$<$<CONFIG:Debug>:DEBUG>
 	${EXOS_BOARD_DEFS})
 

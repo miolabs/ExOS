@@ -19,6 +19,15 @@ list(APPEND EXOS_BOARD_SRCS
 	${EXOS_K}/support/nrf52/uart.c
 	${EXOS_K}/kernel/driver/comm/comm_uart.c)
 
+# usb device: controller driver, device framework and the CDC-ACM serial port
+# function. NOTE: none of it ends up in a firmware that does not start usb
+# (usb_device_start); the linker drops unused sections.
+list(APPEND EXOS_BOARD_SRCS
+	${EXOS_K}/support/nrf52/usbd.c
+	${EXOS_K}/kernel/driver/usb/device.c
+	${EXOS_K}/kernel/driver/usb/configuration.c
+	${EXOS_K}/support/usb/device/cdc_acm.c)
+
 # sections.ld
 list(APPEND EXOS_BOARD_LINK_DIRS
 	${EXOS_K}/kernel/machine/armv7m)
