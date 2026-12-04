@@ -1,0 +1,29 @@
+# Build the ExOS firmware for the boards that have a CMake build (see
+# cmake/ExosTarget.cmake). Compile and link only: nothing runs on hardware here.
+name: firmware
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+
+jobs:
+  build:
+    name: ${{ matrix.preset }}
+    strategy:
+      fail-fast: false
+      matrix:
+        preset: [xiao-nrf52840, xiao-nrf52840-release]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build gcc-arm-none-eabi
+      - run: cmake --preset ${{ matrix.preset }}
+      - run: cmake --build --preset ${{ matrix.preset }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware-${{ matrix.preset }}
+          path: |
+            build-${{ matrix.preset }}/examples/*.elf
+            build-${{ matrix.preset }}/examples/*.hex
+            build-${{ matrix.preset }}/examples/*.uf2

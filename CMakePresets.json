@@ -21,11 +21,32 @@
 			"binaryDir": "${sourceDir}/build-xcode",
 			"cacheVariables": { "CMAKE_XCODE_GENERATE_SCHEME": "ON" },
 			"condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Darwin" }
+		},
+		{
+			"name": "xiao-nrf52840",
+			"displayName": "Seeed XIAO nRF52840 firmware (Ninja, Debug)",
+			"description": "Firmware for the XIAO nRF52840 (arm-none-eabi-gcc); .elf/.hex/.uf2 in build-xiao-nrf52840/examples",
+			"generator": "Ninja",
+			"binaryDir": "${sourceDir}/build-${presetName}",
+			"toolchainFile": "${sourceDir}/cmake/toolchains/arm-none-eabi.cmake",
+			"cacheVariables": {
+				"EXOS_BOARD": "xiao_nrf52840",
+				"CMAKE_BUILD_TYPE": "Debug",
+				"CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
+			}
+		},
+		{
+			"name": "xiao-nrf52840-release",
+			"displayName": "Seeed XIAO nRF52840 firmware (Ninja, Release)",
+			"inherits": "xiao-nrf52840",
+			"cacheVariables": { "CMAKE_BUILD_TYPE": "MinSizeRel" }
 		}
 	],
 	"buildPresets": [
 		{ "name": "host-ninja", "configurePreset": "host-ninja" },
-		{ "name": "host-xcode", "configurePreset": "host-xcode", "configuration": "Debug" }
+		{ "name": "host-xcode", "configurePreset": "host-xcode", "configuration": "Debug" },
+		{ "name": "xiao-nrf52840", "configurePreset": "xiao-nrf52840" },
+		{ "name": "xiao-nrf52840-release", "configurePreset": "xiao-nrf52840-release" }
 	],
 	"testPresets": [
 		{ "name": "host-ninja", "configurePreset": "host-ninja", "output": { "outputOnFailure": true } },
