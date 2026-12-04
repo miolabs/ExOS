@@ -16,10 +16,13 @@
 		{
 			"name": "host-xcode",
 			"displayName": "Host virtual board (Xcode)",
-			"description": "Generates build-xcode/exos.xcodeproj; open it and run an example scheme",
+			"description": "Generates build-xcode/exos.xcodeproj; run an example scheme on the Mac, or build a <name>-xiao_nrf52840[-flash] scheme for the board",
 			"generator": "Xcode",
 			"binaryDir": "${sourceDir}/build-xcode",
-			"cacheVariables": { "CMAKE_XCODE_GENERATE_SCHEME": "ON" },
+			"cacheVariables": {
+				"CMAKE_XCODE_GENERATE_SCHEME": "ON",
+				"EXOS_FIRMWARE_BOARDS": "xiao_nrf52840"
+			},
 			"condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Darwin" }
 		},
 		{

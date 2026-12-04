@@ -31,6 +31,9 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
 	set(CMAKE_BUILD_TYPE Debug CACHE STRING "" FORCE)
 endif()
 
+# group targets in IDE projects (the firmware utility targets, see ExosHost.cmake)
+set_property(GLOBAL PROPERTY USE_FOLDERS ON)
+
 set(EXOS_BOARD "host" CACHE STRING
 	"Board to build for: host (virtual board) or a directory of exos/bsp with a board.cmake")
 

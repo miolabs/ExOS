@@ -27,15 +27,49 @@ cmake -S . -B build-xiao -G Ninja \
     -DEXOS_BOARD=xiao_nrf52840
 ```
 
-## Flash
+## Xcode
 
-The board ships with a UF2 bootloader. Double tap the reset button: a usb
-drive (`XIAO-SENSE`, `XIAO-BLE`...) appears. Then either drag the `.uf2` to it
-or run
+Xcode cannot cross-compile by itself, so the host project carries schemes that
+run the firmware build for you:
 
 ```bash
-cmake --build --preset xiao-nrf52840 --target blink-flash
+cmake --preset host-xcode
+open build-xcode/exos.xcodeproj
 ```
+
+Pick the `console-xiao_nrf52840` scheme (same for `blink` and
+`hello_service`) and press Run (cmd-R): it builds the firmware, flashes it
+over usb and then shows what the board prints in Xcode's console (what you
+type there goes to the board). Stop ends the console, the board keeps running.
+
+- cmd-B only builds; errors and warnings show in Xcode as usual. The output is
+  in `build-xcode/firmware/xiao_nrf52840/<Debug|Release>/examples/`.
+- `console-xiao_nrf52840-flash` builds and flashes, without the console.
+- `console` alone is still the Mac build that runs on the virtual board.
+
+There is no debugger for the firmware (that needs a debug probe). An
+application's own project gets the same schemes for every `exos_add_app()`
+when configured with `-DEXOS_FIRMWARE_BOARDS=xiao_nrf52840`.
+
+## Flash
+
+```bash
+cmake --build --preset xiao-nrf52840 --target blink-flash   # flash
+cmake --build --preset xiao-nrf52840 --target console-run   # flash, then show the console
+```
+
+The board ships with a UF2 bootloader, and the flash tool
+(`cmake/tools/uf2_flash.py`) asks a running ExOS firmware to reboot into it:
+it opens the board's serial port at 1200 baud and closes it (the "touch" that
+Arduino boards use), waits for the bootloader's usb drive and copies the
+`.uf2` to it. Nothing to press.
+
+The touch needs a firmware with the usb console that is still alive. For
+anything else (the factory firmware, a firmware that hangs or has no usb, the
+first flash) double tap the reset button: the drive (`XIAO-SENSE`,
+`XIAO-BLE`...) appears, and the same targets, or dragging the `.uf2` to it,
+do the rest. With several boards connected pass `-DEXOS_SERIAL_PORT=<device>`
+and `-DEXOS_UF2_VOLUME=<path>`.
 
 The firmware is linked at `0x27000`, behind the SoftDevice S140 v7 that the
 factory bootloader comes with (the SoftDevice is not used by ExOS). If your
@@ -113,9 +147,7 @@ turns the red LED on and stops; a Release build resets.
 
 ## Not there yet
 
-- USB: no suspend / low power handling, no isochronous endpoints, and the
-  port does not reboot into the bootloader on a 1200 baud "touch" (double tap
-  reset, or call `board_enter_bootloader()`).
+- USB: no suspend / low power handling, no isochronous endpoints.
 - Bluetooth / 802.15.4 radio, and the Sense variant's IMU and microphone.
 - Low power: the kernel tick is SysTick and the idle thread does not sleep.
 - FPU: the firmware is built soft-float (the context switch does not save the
