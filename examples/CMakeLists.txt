@@ -9,9 +9,13 @@ exos_add_app(hello_service SOURCES hello_service/main.c hello_service/service.c)
 
 # Firmware only: never returns (a host process has its console already).
 #   console         prints a counter and echoes its input, to try a board's console
+#   nfc_reader      reads NFC cards and tags with a PN532 module on the uart
+set(NFC_READER_SOURCES nfc_reader/main.c ${EXOS_K}/support/nfc/pn532.c)
 if(CMAKE_CROSSCOMPILING)
 	exos_add_app(console SOURCES console/main.c)
+	exos_add_app(nfc_reader SOURCES ${NFC_READER_SOURCES})
 else()
 	# no host executable, only the <name>-<board> firmware targets
 	exos_add_firmware_targets(console SOURCES console/main.c)
+	exos_add_firmware_targets(nfc_reader SOURCES ${NFC_READER_SOURCES})
 endif()
