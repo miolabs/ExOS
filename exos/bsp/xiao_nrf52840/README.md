@@ -142,6 +142,39 @@ direction).
 The pads are `XIAO_D0`..`XIAO_D10` in `board.h`, for use with
 `hal_gpio_pin_config()`, `hal_gpio_pin_set()` and `hal_gpio_pin()`.
 
+## NFC reader (PN532 module)
+
+The `nfc_reader` example reads NFC cards and tags with a PN532 module (the
+usual "PN532 NFC RFID module V3") on the uart, through the driver in
+`support/nfc/pn532.h`. Set the module to its serial mode (HSU: both mode
+switches off) and wire it:
+
+| PN532 module | XIAO |
+|---|---|
+| VCC | 3V3 (not 5V: the pads are not 5 V tolerant) |
+| GND | GND |
+| TXD (the SDA pin) | D7 (RX) |
+| RXD (the SCL pin) | D6 (TX) |
+
+```bash
+cmake --build --preset xiao-nrf52840 --target nfc_reader-run
+```
+
+It prints the type and id of each tag, and the start of its memory for MIFARE
+Ultralight / NTAG tags and MIFARE Classic cards with the factory key. The
+green LED is on while a tag is in the field; red means the module does not
+answer. The two NFC pads of the board are not used: they are the antenna pins
+of the nRF52840's own NFC tag peripheral, which ExOS has no driver for.
+
+Configured with `-DNFC_READER_VAS=ON` it also polls as an Apple VAS reader:
+an iPhone then answers without Wallet being opened, and the example selects
+its Wallet passes application (`support/nfc/pn532_ecp.h`; from public reverse
+engineering, not Apple's specification). Cards and tags read the same with
+the switch on or off; `-DNFC_READER_VAS=OFF` goes back.
+
+> Tried on a XIAO nRF52840 with a PN532 module V3 (firmware 1.6): tags are
+> detected and read. The write calls of the driver have not been tried.
+
 In a Debug build a kernel panic (failed assert, unhandled fault or interrupt)
 turns the red LED on and stops; a Release build resets.
 

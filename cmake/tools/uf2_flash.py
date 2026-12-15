@@ -19,6 +19,8 @@ Only the standard library is used (no pyserial). macOS and Linux.
 """
 
 import argparse
+import errno
+import fcntl
 import glob
 import os
 import select
@@ -73,6 +75,10 @@ def wait_for(find, timeout):
 
 def open_port(port, baudrate):
 	fd = os.open(port, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
+	# NOTE: exclusive, so that a second run finds the port busy instead of
+	# sharing it: the firmware only reboots when the port is closed by
+	# everyone (DTR off), and two readers would split the console between them
+	fcntl.ioctl(fd, termios.TIOCEXCL)
 	attr = termios.tcgetattr(fd)
 	attr[0] = 0								# iflag: raw
 	attr[1] = 0								# oflag: raw
@@ -92,6 +98,9 @@ def touch_1200(port):
 		time.sleep(0.1)
 		os.close(fd)
 	except OSError as error:
+		if error.errno == errno.EBUSY:
+			sys.exit("uf2_flash: %s is in use: stop the program that has it open "
+				"(another -run / monitor, a terminal program) and try again" % port)
 		# NOTE: the board may reset before the close completes
 		log("  (%s)" % error)
 
@@ -124,13 +133,21 @@ def flash(uf2, args):
 
 	drive = drives[0]
 	log("copying %s to %s" % (os.path.basename(uf2), drive))
-	try:
-		shutil.copyfile(uf2, os.path.join(drive, os.path.basename(uf2)))
-	except OSError as error:
-		# The bootloader restarts into the firmware as soon as the last block
-		# is written, which can fail the end of the copy on a drive that is gone
-		if os.path.exists(os.path.join(drive, "INFO_UF2.TXT")):
-			sys.exit("uf2_flash: copy failed: %s" % error)
+	for attempt in range(3):
+		try:
+			shutil.copyfile(uf2, os.path.join(drive, os.path.basename(uf2)))
+			break
+		except OSError as error:
+			# The bootloader restarts into the firmware as soon as the last block
+			# is written, which can fail the end of the copy on a drive that is gone
+			if not os.path.exists(os.path.join(drive, "INFO_UF2.TXT")):
+				break
+			# NOTE: a drive that has just been mounted sometimes fails the
+			# first write with an i/o error
+			if attempt == 2:
+				sys.exit("uf2_flash: copy failed: %s" % error)
+			log("copy failed (%s), trying again" % error)
+			time.sleep(1.0)
 	log("done, the board restarts into the new firmware")
 
 
