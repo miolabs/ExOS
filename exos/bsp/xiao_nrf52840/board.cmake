@@ -48,6 +48,39 @@ set(EXOS_BOARD_LINKER_SCRIPT ${CMAKE_CURRENT_LIST_DIR}/xiao_nrf52840.ld)
 list(APPEND EXOS_BOARD_LINK_OPTIONS
 	LINKER:--defsym=__FLASH_START__=${EXOS_FLASH_START})
 
+# Bluetooth: Nordic's SoftDevice S140 v7.3.0, which the board ships with (next
+# to the bootloader). The firmware enables it at startup, see
+# support/nrf52/softdevice.h for what that means for the rest of the code.
+option(EXOS_NRF52_SOFTDEVICE "Enable Nordic's SoftDevice (Bluetooth LE) in the firmware" OFF)
+if(EXOS_NRF52_SOFTDEVICE)
+	if(EXOS_FLASH_START STREQUAL "0")
+		message(FATAL_ERROR "EXOS_NRF52_SOFTDEVICE needs the SoftDevice in flash: do not set EXOS_FLASH_START=0")
+	endif()
+	# RAM the SoftDevice takes, which depends on its configuration (links,
+	# attribute table...): the ble driver says how much it needs if this is
+	# not enough
+	set(EXOS_NRF52_SOFTDEVICE_RAM "0x4000" CACHE STRING
+		"RAM left to the SoftDevice, from 0x20000000")
+	math(EXPR _ram_start "0x20000000 + ${EXOS_NRF52_SOFTDEVICE_RAM}" OUTPUT_FORMAT HEXADECIMAL)
+	list(APPEND EXOS_BOARD_SRCS
+		${EXOS_K}/support/nrf52/softdevice.c
+		${EXOS_K}/support/nrf52/ble_softdevice.c)
+	# for the build of the applications (examples that need bluetooth)
+	set(EXOS_BOARD_HAS_BLE ON)
+	list(APPEND EXOS_BOARD_DEFS
+		EXOS_NRF52_SOFTDEVICE
+		EXOS_NRF52_SOFTDEVICE_RAM_START=${_ram_start})
+	# NOTE: the first one has our "nrf.h", which Nordic's headers include
+	list(APPEND EXOS_BOARD_INCLUDE_DIRS
+		${EXOS_K}/support/nrf52/softdevice
+		${EXOS_K}/support/nrf52/softdevice/s140_7.3.0/include
+		${EXOS_K}/support/nrf52/softdevice/s140_7.3.0/include/nrf52)
+	# NOTE: the SoftDevice's interrupt handlers run on our system stack
+	list(APPEND EXOS_BOARD_LINK_OPTIONS
+		LINKER:--defsym=__RAM_START__=${_ram_start}
+		LINKER:--defsym=__STACKSIZE__=4096)
+endif()
+
 # UF2 family of the Adafruit nRF52840 bootloader
 if(NOT EXOS_FLASH_START STREQUAL "0")
 	set(EXOS_BOARD_UF2_FAMILY 0xADA52840)

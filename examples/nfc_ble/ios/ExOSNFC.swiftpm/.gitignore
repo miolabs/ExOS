@@ -1,0 +1,4 @@
+# what Xcode and Swift Playgrounds write into the package (per user)
+.swiftpm/
+.build/
+xcuserdata/

@@ -61,10 +61,19 @@ __init __naked void Reset_Handler()
 {
 	__asm__ volatile (
 		"cpsid i\n\t"
+#ifdef EXOS_NRF52_SOFTDEVICE
+		// interrupts enter through the MBR (table at 0), which forwards them
+		// to the SoftDevice and that to us (see nrf52_softdevice_enable)
+		"movs r0, #0\n\t"
+		"ldr r1, =0xE000ED08\n\t"
+		"str r0, [r1]\n\t"
+		"ldr r0, =_vectors\n\t"
+#else
 		// take over the vector table (a bootloader leaves its own, or the MBR forwarding)
 		"ldr r0, =_vectors\n\t"
 		"ldr r1, =0xE000ED08\n\t"
 		"str r0, [r1]\n\t"
+#endif
 		"ldr r1, [r0]\n\t"
 		"msr msp, r1\n\t"
 		"bl __nrf52_init_process_stack\n\t"

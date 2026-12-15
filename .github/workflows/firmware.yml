@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        preset: [xiao-nrf52840, xiao-nrf52840-release]
+        preset: [xiao-nrf52840, xiao-nrf52840-release, xiao-nrf52840-ble]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

@@ -12,6 +12,10 @@
 #include <support/nrf52/uart.h>
 #include <stdio.h>
 #include <stdarg.h>
+#ifdef EXOS_NRF52_SOFTDEVICE
+#include <support/nrf52/softdevice/nrf.h>
+#include <nrf_soc.h>
+#endif
 
 // value the Adafruit nRF52 (UF2) bootloader looks for in GPREGRET
 #define DFU_MAGIC_UF2_RESET 0x57
@@ -61,8 +65,15 @@ __weak void board_output(board_output_t mask, board_output_t value)
 
 void board_enter_bootloader()
 {
+#ifdef EXOS_NRF52_SOFTDEVICE
+	// the POWER registers belong to the SoftDevice
+	sd_power_gpregret_clr(0, 0xFF);
+	sd_power_gpregret_set(0, DFU_MAGIC_UF2_RESET);
+	__disable_irq();
+#else
 	__disable_irq();
 	NRF_POWER_GPREGRET = DFU_MAGIC_UF2_RESET;
+#endif
 	NVIC_SystemReset();
 	while(1);
 }

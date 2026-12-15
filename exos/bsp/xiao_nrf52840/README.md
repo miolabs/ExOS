@@ -175,6 +175,39 @@ the switch on or off; `-DNFC_READER_VAS=OFF` goes back.
 > Tried on a XIAO nRF52840 with a PN532 module V3 (firmware 1.6): tags are
 > detected and read. The write calls of the driver have not been tried.
 
+## Bluetooth LE
+
+The board ships with Nordic's SoftDevice S140 v7.3.0 (its Bluetooth LE stack)
+in flash, below the firmware. A firmware built with `EXOS_NRF52_SOFTDEVICE`
+enables it at startup:
+
+```bash
+cmake --preset xiao-nrf52840-ble
+cmake --build --preset xiao-nrf52840-ble --target nfc_ble-run
+```
+
+- `support/bluetooth/ble/peripheral.h` is the interface for applications: a
+  peripheral with one GATT service (read / write / notify characteristics),
+  one connection, no pairing. `support/nrf52/ble_softdevice.c` implements it.
+- `support/nrf52/softdevice.h` explains what the SoftDevice changes for the
+  rest of the firmware: it owns interrupt priorities 0, 1 and 4, the radio,
+  TIMER0, RTC0 and the clock / power registers, and the first 16 KB of RAM
+  (`-DEXOS_NRF52_SOFTDEVICE_RAM=0x....`; the driver says if it needs more).
+- Nordic's API headers are in `support/nrf52/softdevice/s140_7.3.0`, under
+  Nordic's licence (use with Nordic chips only). The SoftDevice itself is not
+  in this repository: it is what the board already has. Check the version in
+  `INFO_UF2.TXT` on the bootloader drive.
+
+The `nfc_ble` example is the NFC reader above with the tag on the reader
+published in a characteristic; `examples/nfc_ble/ios/ExOSNFC.swiftpm` is an
+app for iPad / iPhone that shows it (open the folder with Xcode, choose your
+team under Signing, and run it on a device: the simulator has no Bluetooth).
+
+> Tried on a XIAO nRF52840 with an iPad: the app connects and shows the tags
+> as they are read, with the usb console and the PN532 working alongside.
+> Writes from the central have not been tried (the example has no writable
+> characteristic).
+
 In a Debug build a kernel panic (failed assert, unhandled fault or interrupt)
 turns the red LED on and stops; a Release build resets.
 

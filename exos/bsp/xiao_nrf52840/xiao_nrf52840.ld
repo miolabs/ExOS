@@ -18,12 +18,14 @@
  */
 
 __FLASH_START__ = DEFINED(__FLASH_START__) ? __FLASH_START__ : 0x27000;
+/* a firmware that enables the SoftDevice leaves it the start of the RAM */
+__RAM_START__ = DEFINED(__RAM_START__) ? __RAM_START__ : 0x20000008;
 __FLASH_END__ = DEFINED(__FLASH_END__) ? __FLASH_END__ : (__FLASH_START__ == 0 ? 0x100000 : 0xED000);
 
 MEMORY
 {
 	FLASH (rx) : ORIGIN = __FLASH_START__, LENGTH = __FLASH_END__ - __FLASH_START__
-	RAM (rwx) : ORIGIN = 0x20000008, LENGTH = 0x40000 - 8
+	RAM (rwx) : ORIGIN = __RAM_START__, LENGTH = 0x20040000 - __RAM_START__
 }
 
 INCLUDE sections.ld
