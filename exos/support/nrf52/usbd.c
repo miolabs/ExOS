@@ -73,20 +73,31 @@ static unsigned _dma_active;
 
 static void _power_update();
 
+// VBUS detection is part of the POWER peripheral, which the SoftDevice keeps
+// for itself: the events come from it (SoC events) instead of our interrupt
+#ifdef EXOS_NRF52_SOFTDEVICE
+#include <support/nrf52/softdevice.h>
+#include <support/nrf52/softdevice/nrf.h>
+#include <nrf_soc.h>
+#define POWER_EVENT_IRQn SD_EVT_IRQn
+#else
+#define POWER_EVENT_IRQn POWER_CLOCK_IRQn
+#endif
+
 // NOTE: the hal functions run in thread mode (usb device thread); they keep
 // both interrupts of the driver out while they touch its state
 static unsigned _lock()
 {
-	unsigned state = (NVIC_ISER[POWER_CLOCK_IRQn >> 5] >> (POWER_CLOCK_IRQn & 31)) & 1;
+	unsigned state = (NVIC_ISER[POWER_EVENT_IRQn >> 5] >> (POWER_EVENT_IRQn & 31)) & 1;
 	state |= ((NVIC_ISER[USBD_IRQn >> 5] >> (USBD_IRQn & 31)) & 1) << 1;
-	NVIC_DisableIRQ(POWER_CLOCK_IRQn);
+	NVIC_DisableIRQ(POWER_EVENT_IRQn);
 	NVIC_DisableIRQ(USBD_IRQn);
 	return state;
 }
 
 static void _unlock(unsigned state)
 {
-	if (state & 1) NVIC_EnableIRQ(POWER_CLOCK_IRQn);
+	if (state & 1) NVIC_EnableIRQ(POWER_EVENT_IRQn);
 	if (state & 2) NVIC_EnableIRQ(USBD_IRQn);
 }
 
@@ -451,6 +462,7 @@ static void _enable()
 {
 	static bool _first_enable = true;
 
+#ifndef EXOS_NRF52_SOFTDEVICE
 	// usb needs the crystal (normally started by __machine_init)
 	if ((NRF_CLOCK_HFCLKSTAT & (NRF_CLOCK_HFCLKSTAT_SRC_XTAL | NRF_CLOCK_HFCLKSTAT_STATE_RUNNING)) !=
 		(NRF_CLOCK_HFCLKSTAT_SRC_XTAL | NRF_CLOCK_HFCLKSTAT_STATE_RUNNING))
@@ -459,6 +471,7 @@ static void _enable()
 		NRF_CLOCK_TASKS_HFCLKSTART = 1;
 		while(!NRF_CLOCK_EVENTS_HFCLKSTARTED);
 	}
+#endif
 
 	_enable_once();
 	if (_first_enable)
@@ -512,7 +525,12 @@ static void _disable()
 // follows the state of VBUS and of the usb regulator
 static void _power_update()
 {
+#ifdef EXOS_NRF52_SOFTDEVICE
+	uint32_t status = 0;
+	sd_power_usbregstatus_get(&status);
+#else
 	unsigned status = NRF_POWER_USBREGSTATUS;
+#endif
 	if (_connect && (status & NRF_POWER_USBREGSTATUS_VBUSDETECT))
 	{
 		if (!_enabled)
@@ -526,6 +544,38 @@ static void _power_update()
 	}
 }
 
+#ifdef EXOS_NRF52_SOFTDEVICE
+
+static void _soc_event(uint32_t evt_id)
+{
+	// NOTE: the events only wake us up; the state is in USBREGSTATUS
+	if (evt_id == NRF_EVT_POWER_USB_DETECTED || evt_id == NRF_EVT_POWER_USB_REMOVED ||
+		evt_id == NRF_EVT_POWER_USB_POWER_READY)
+		_power_update();
+}
+
+static void _power_events_init()
+{
+	nrf52_softdevice_set_soc_handler(_soc_event);
+	sd_power_usbdetected_enable(1);
+	sd_power_usbremoved_enable(1);
+	sd_power_usbpwrrdy_enable(1);
+}
+
+#else
+
+static void _power_events_init()
+{
+	NVIC_DisableIRQ(POWER_CLOCK_IRQn);
+	NRF_POWER_INTENCLR = POWER_INT_MASK;
+	NRF_POWER_EVENTS_USBDETECTED = 0;
+	NRF_POWER_EVENTS_USBREMOVED = 0;
+	NRF_POWER_EVENTS_USBPWRRDY = 0;
+	NRF_POWER_INTENSET = POWER_INT_MASK;
+	NVIC_ClearPendingIRQ(POWER_CLOCK_IRQn);
+	NVIC_EnableIRQ(POWER_CLOCK_IRQn);
+}
+
 void POWER_CLOCK_IRQHandler()
 {
 	// NOTE: the events only wake us up; the state is in USBREGSTATUS
@@ -537,13 +587,13 @@ void POWER_CLOCK_IRQHandler()
 	_power_update();
 }
 
+#endif
+
 // --- hal -----------------------------------------------------------------------
 
 void hal_usbd_initialize()
 {
 	NVIC_DisableIRQ(USBD_IRQn);
-	NVIC_DisableIRQ(POWER_CLOCK_IRQn);
-	NRF_POWER_INTENCLR = POWER_INT_MASK;
 
 	// NOTE: a bootloader may have left the peripheral enabled
 	NRF_USBD_USBPULLUP = 0;
@@ -556,15 +606,9 @@ void hal_usbd_initialize()
 	_setup_io = nullptr;
 	_reset_state();
 
-	NRF_POWER_EVENTS_USBDETECTED = 0;
-	NRF_POWER_EVENTS_USBREMOVED = 0;
-	NRF_POWER_EVENTS_USBPWRRDY = 0;
-	NRF_POWER_INTENSET = POWER_INT_MASK;
-
 	NVIC_ClearPendingIRQ(USBD_IRQn);
-	NVIC_ClearPendingIRQ(POWER_CLOCK_IRQn);
 	NVIC_EnableIRQ(USBD_IRQn);
-	NVIC_EnableIRQ(POWER_CLOCK_IRQn);
+	_power_events_init();
 }
 
 void hal_usbd_connect(bool connect)
