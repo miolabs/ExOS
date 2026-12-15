@@ -8,6 +8,7 @@
 // (-DEXOS_STDOUT=/dev/uart0/115200), provides usb_device_add_configurations()
 // and calls usb_device_start().
 
+#include "board.h"
 #include <usb/configuration.h>
 #include <usb/device.h>
 #include <support/usb/device/cdc_acm.h>
@@ -48,4 +49,13 @@ static unsigned _fill_conf_desc(unsigned conf_index, usb_configuration_descripto
 static void _start()
 {
 	usb_device_start();
+}
+
+// "1200 baud touch": a host that sets the port to 1200 baud and closes it asks
+// for the bootloader, as on Arduino / Adafruit boards. It lets the flash tool
+// (cmake/tools/uf2_flash.py) do without the double tap on the reset button.
+void usb_cdc_acm_hook_line_state(cdc_acm_context_t *acm, bool dtr, bool rts)
+{
+	if (!dtr && USB32TOH(acm->LineCoding.DTERate) == 1200)
+		board_enter_bootloader();
 }

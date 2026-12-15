@@ -11,4 +11,7 @@ exos_add_app(hello_service SOURCES hello_service/main.c hello_service/service.c)
 #   console         prints a counter and echoes its input, to try a board's console
 if(CMAKE_CROSSCOMPILING)
 	exos_add_app(console SOURCES console/main.c)
+else()
+	# no host executable, only the <name>-<board> firmware targets
+	exos_add_firmware_targets(console SOURCES console/main.c)
 endif()
