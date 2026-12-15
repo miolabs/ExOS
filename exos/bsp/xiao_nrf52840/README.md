@@ -166,6 +166,12 @@ green LED is on while a tag is in the field; red means the module does not
 answer. The two NFC pads of the board are not used: they are the antenna pins
 of the nRF52840's own NFC tag peripheral, which ExOS has no driver for.
 
+Configured with `-DNFC_READER_VAS=ON` it also polls as an Apple VAS reader:
+an iPhone then answers without Wallet being opened, and the example selects
+its Wallet passes application (`support/nfc/pn532_ecp.h`; from public reverse
+engineering, not Apple's specification). Cards and tags read the same with
+the switch on or off; `-DNFC_READER_VAS=OFF` goes back.
+
 > Tried on a XIAO nRF52840 with a PN532 module V3 (firmware 1.6): tags are
 > detected and read. The write calls of the driver have not been tried.
 

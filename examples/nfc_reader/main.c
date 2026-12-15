@@ -5,6 +5,12 @@
 // Ultralight / NTAG, and MIFARE Classic cards that still have the factory key).
 // The status led is on while a tag is in the field.
 //
+// Built with NFC_READER_VAS (cmake -DNFC_READER_VAS=ON) it also polls as an
+// Apple VAS reader (ECP frame before every poll), so that an iPhone answers
+// without Wallet being opened, and tries to select the phone's VAS application
+// (Wallet passes). Cards and tags are read the same either way. NOTE: the VAS
+// part comes from public reverse engineering, see support/nfc/pn532_ecp.h.
+//
 // The PN532 module is used over its serial interface (HSU: both mode switches
 // of the usual "PN532 NFC RFID module V3" off), on the board's uart:
 //
@@ -15,6 +21,9 @@
 // the XIAO nRF52840: TX = D6, RX = D7).
 
 #include <support/nfc/pn532.h>
+#ifdef NFC_READER_VAS
+#include <support/nfc/pn532_ecp.h>
+#endif
 #include <kernel/io.h>
 #include <unistd.h>
 #include <time.h>
@@ -40,10 +49,19 @@ static void _print_hex(const unsigned char *data, unsigned length)
 		printf(i == 0 ? "%02X" : " %02X", data[i]);
 }
 
+// a phone gives a new random id (4 bytes, the first is 08) every time it is
+// activated, which is at every poll
+static bool _random_id(const pn532_target_t *target)
+{
+	return target->UIDLength == 4 && target->UID[0] == 0x08;
+}
+
 static bool _same_tag(const pn532_target_t *a, const pn532_target_t *b)
 {
 	if (a->UIDLength != b->UIDLength)
 		return false;
+	if (_random_id(a) && _random_id(b) && a->SAK == b->SAK)
+		return true;
 	for (unsigned i = 0; i < a->UIDLength; i++)
 		if (a->UID[i] != b->UID[i]) return false;
 	return true;
@@ -134,6 +152,36 @@ static void _read_classic(pn532_context_t *pn, const pn532_target_t *target)
 	printf("\n");
 }
 
+#ifdef NFC_READER_VAS
+
+// NOTE: the ECP frame only goes out between polls, so the poll is short
+#define POLL_TIMEOUT 200	// ms
+#define POLL_MISSES 3
+
+static void _select_vas(pn532_context_t *pn, const pn532_target_t *target)
+{
+	unsigned char answer[PN532_MAX_DATA - 3];
+	unsigned length;
+	pn532_error_t error = pn532_vas_select(pn, target, answer, sizeof(answer), &length);
+	if (error == PN532_OK)
+	{
+		printf("  VAS application selected: ");
+		_print_hex(answer, length);
+		printf("\n");
+	}
+	else if (error == PN532_ERROR_STATUS)
+		printf("  no VAS application (not a phone with Wallet passes, or it did not accept)\n");
+	else
+		printf("  VAS selection: %s\n", _error_text(error));
+}
+
+#else
+
+#define POLL_TIMEOUT 300	// ms
+#define POLL_MISSES 2
+
+#endif
+
 static void _report(pn532_context_t *pn, const pn532_target_t *target)
 {
 	printf("nfc_reader: %s, id ", _type_text(target));
@@ -150,6 +198,12 @@ static void _report(pn532_context_t *pn, const pn532_target_t *target)
 		case PN532_SAK_MIFARE_CLASSIC_4K:
 			_read_classic(pn, target);
 			break;
+#ifdef NFC_READER_VAS
+		default:
+			if (target->SAK & PN532_SAKF_ISO14443_4)
+				_select_vas(pn, target);
+			break;
+#endif
 	}
 }
 
@@ -188,13 +242,27 @@ int main(void)
 		printf("nfc_reader: PN5%02X firmware %u.%u, waiting for a tag\n",
 			version.IC, version.Version, version.Revision);
 
+#ifdef NFC_READER_VAS
+		// the ECP frame needs the field on, and says here once if the PN532
+		// takes it
+		pn532_rf_field(&pn, true);
+		error = pn532_ecp_send(&pn, PN532_ECP_VAS_ONLY);
+		if (error != PN532_OK)
+			printf("nfc_reader: ECP frame not sent (%s), phones will need Wallet open\n", _error_text(error));
+		printf("nfc_reader: polling as an Apple VAS reader\n");
+#endif
+
 		// last tag reported, to say it once while it stays in the field
 		pn532_target_t last = { .UIDLength = 0 };
 		unsigned missed = 0;
 		while (1)
 		{
 			pn532_target_t target;
-			error = pn532_read_passive_target(&pn, &target, 300);
+#ifdef NFC_READER_VAS
+			// NOTE: its result does not matter, nothing answers it
+			pn532_ecp_send(&pn, PN532_ECP_VAS_ONLY);
+#endif
+			error = pn532_read_passive_target(&pn, &target, POLL_TIMEOUT);
 			if (error == PN532_OK)
 			{
 				missed = 0;
@@ -210,7 +278,7 @@ int main(void)
 			{
 				// NOTE: a tag that stays is found on every poll, so a couple
 				// of misses in a row mean that it has gone
-				if (last.UIDLength != 0 && ++missed >= 2)
+				if (last.UIDLength != 0 && ++missed >= POLL_MISSES)
 				{
 					printf("nfc_reader: tag removed\n");
 					last.UIDLength = 0;

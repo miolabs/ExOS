@@ -189,6 +189,14 @@ pn532_error_t pn532_initialize(pn532_context_t *pn, pn532_version_t *version)
 	static const unsigned char sam[] = { 0x01, 0x00, 0x00 };
 	pn532_error_t error = pn532_command(pn, PN532_CMD_SAM_CONFIGURATION, sam, sizeof(sam),
 		NULL, 0, NULL, COMMAND_TIMEOUT);
+	if (error != PN532_OK && error != PN532_ERROR_IO)
+	{
+		// NOTE: a PN532 that kept its power while the host restarted may be
+		// in the middle of a command (polling for a tag): abort it, try again
+		_write(pn, _ack, sizeof(_ack));
+		error = pn532_command(pn, PN532_CMD_SAM_CONFIGURATION, sam, sizeof(sam),
+			NULL, 0, NULL, COMMAND_TIMEOUT);
+	}
 	if (error != PN532_OK)
 		return error;
 
