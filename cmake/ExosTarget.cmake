@@ -164,9 +164,15 @@ function(exos_add_firmware TARGET)
 
 		# <name>-flash: copy the .uf2 to the board's bootloader drive, asking
 		# the running firmware for the bootloader first (see uf2_flash.py)
-		set(_flash ${Python3_EXECUTABLE} ${EXOS_SDK_ROOT}/cmake/tools/uf2_flash.py ${_out}.uf2
-			$<$<BOOL:${EXOS_UF2_VOLUME}>:--volume=${EXOS_UF2_VOLUME}>
-			$<$<BOOL:${EXOS_SERIAL_PORT}>:--port=${EXOS_SERIAL_PORT}>)
+		# NOTE: no generator expressions for the options: an empty one is still
+		# passed to the tool, as an empty argument
+		set(_flash ${Python3_EXECUTABLE} ${EXOS_SDK_ROOT}/cmake/tools/uf2_flash.py ${_out}.uf2)
+		if(EXOS_UF2_VOLUME)
+			list(APPEND _flash --volume=${EXOS_UF2_VOLUME})
+		endif()
+		if(EXOS_SERIAL_PORT)
+			list(APPEND _flash --port=${EXOS_SERIAL_PORT})
+		endif()
 		add_custom_target(${TARGET}-flash
 			COMMAND ${_flash}
 			DEPENDS ${TARGET}
