@@ -39,6 +39,25 @@
 			}
 		},
 		{
+			"name": "xiao-esp32s3",
+			"displayName": "Seeed XIAO ESP32-S3 firmware (Ninja, Debug)",
+			"description": "Firmware for the XIAO ESP32-S3 / ePaper Display Board EE04 (xtensa-esp-elf gcc); .elf/.bin in build-xiao-esp32s3/examples",
+			"generator": "Ninja",
+			"binaryDir": "${sourceDir}/build-${presetName}",
+			"toolchainFile": "${sourceDir}/cmake/toolchains/xtensa-esp-elf.cmake",
+			"cacheVariables": {
+				"EXOS_BOARD": "xiao_esp32s3",
+				"CMAKE_BUILD_TYPE": "Debug",
+				"CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
+			}
+		},
+		{
+			"name": "xiao-esp32s3-release",
+			"displayName": "Seeed XIAO ESP32-S3 firmware (Ninja, Release)",
+			"inherits": "xiao-esp32s3",
+			"cacheVariables": { "CMAKE_BUILD_TYPE": "MinSizeRel" }
+		},
+		{
 			"name": "xiao-nrf52840-release",
 			"displayName": "Seeed XIAO nRF52840 firmware (Ninja, Release)",
 			"inherits": "xiao-nrf52840",
@@ -49,7 +68,9 @@
 		{ "name": "host-ninja", "configurePreset": "host-ninja" },
 		{ "name": "host-xcode", "configurePreset": "host-xcode", "configuration": "Debug" },
 		{ "name": "xiao-nrf52840", "configurePreset": "xiao-nrf52840" },
-		{ "name": "xiao-nrf52840-release", "configurePreset": "xiao-nrf52840-release" }
+		{ "name": "xiao-nrf52840-release", "configurePreset": "xiao-nrf52840-release" },
+		{ "name": "xiao-esp32s3", "configurePreset": "xiao-esp32s3" },
+		{ "name": "xiao-esp32s3-release", "configurePreset": "xiao-esp32s3-release" }
 	],
 	"testPresets": [
 		{ "name": "host-ninja", "configurePreset": "host-ninja", "output": { "outputOnFailure": true } },
