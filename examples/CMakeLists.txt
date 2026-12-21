@@ -11,6 +11,12 @@ exos_add_app(hello_service SOURCES hello_service/main.c hello_service/service.c)
 #   console         prints a counter and echoes its input, to try a board's console
 if(CMAKE_CROSSCOMPILING)
 	exos_add_app(console SOURCES console/main.c)
+	#   epaper_demo     draws a page on the board's e-paper panel
+	if(EXOS_BOARD_HAS_EPAPER)
+		exos_add_app(epaper_demo SOURCES epaper_demo/main.c
+			${EXOS_K}/support/epaper/ssd1677.c
+			${EXOS_K}/modules/gfx/font.c ${EXOS_K}/modules/gfx/mono.c)
+	endif()
 else()
 	# no host executable, only the <name>-<board> firmware targets
 	exos_add_firmware_targets(console SOURCES console/main.c)

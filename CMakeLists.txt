@@ -47,7 +47,7 @@ else()
 		message(FATAL_ERROR
 			"EXOS_BOARD=${EXOS_BOARD} needs a cross toolchain: configure with "
 			"-DCMAKE_TOOLCHAIN_FILE=${CMAKE_CURRENT_LIST_DIR}/cmake/toolchains/arm-none-eabi.cmake "
-			"(or use a board preset)")
+			"(xtensa-esp-elf.cmake for an ESP32 board), or use a board preset")
 	endif()
 	include(${CMAKE_CURRENT_LIST_DIR}/cmake/ExosTarget.cmake)
 endif()

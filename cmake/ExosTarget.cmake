@@ -1,7 +1,8 @@
 # ExosTarget.cmake -- build ExOS as firmware for a real board.
 #
 # Used instead of ExosHost.cmake when cross-compiling (see the repo-root
-# CMakeLists.txt): configure with cmake/toolchains/arm-none-eabi.cmake and
+# CMakeLists.txt): configure with the toolchain file of the board's processor
+# (cmake/toolchains/arm-none-eabi.cmake, xtensa-esp-elf.cmake) and
 # -DEXOS_BOARD=<board>, where <board> is a directory under exos/bsp/ holding a
 # board.cmake. Defines:
 #
@@ -27,6 +28,14 @@
 #   EXOS_BOARD_LINK_OPTIONS   extra link options (optional)
 #   EXOS_BOARD_UF2_FAMILY, EXOS_BOARD_UF2_BASE
 #                             set both to also produce a .uf2 (optional)
+#   EXOS_BOARD_LINK_DEPENDS   files that the linker script INCLUDEs (default:
+#                             the ARMv7-M sections.ld)
+#   EXOS_BOARD_NO_LIBGCC      do not link libgcc (the machine layer has what
+#                             is needed of it)
+#   EXOS_BOARD_IMAGE          "esp": the firmware is an image for the ROM of
+#                             an Espressif chip (EXOS_BOARD_ESP_CHIP), made
+#                             and flashed with esptool: <name>.bin, and the
+#                             <name>-flash and <name>-run targets
 
 include(${CMAKE_CURRENT_LIST_DIR}/ExosSources.cmake)
 
@@ -127,7 +136,23 @@ target_link_options(exos_target INTERFACE
 	-T${EXOS_BOARD_LINKER_SCRIPT}
 	${EXOS_BOARD_LINK_OPTIONS})
 # compiler support routines (64 bit division, etc.); exos has its own libc
-target_link_libraries(exos_target INTERFACE gcc)
+if(NOT EXOS_BOARD_NO_LIBGCC)
+	target_link_libraries(exos_target INTERFACE gcc)
+endif()
+if(NOT EXOS_BOARD_LINK_DEPENDS)
+	set(EXOS_BOARD_LINK_DEPENDS ${EXOS_K}/kernel/machine/armv7m/sections.ld)
+endif()
+
+# esptool: makes and flashes the image of a board with EXOS_BOARD_IMAGE "esp"
+if(EXOS_BOARD_IMAGE STREQUAL "esp")
+	find_program(ESPTOOL NAMES esptool esptool.py
+		HINTS "$ENV{HOME}/.espressif/exos/venv/bin"
+		DOC "Espressif's esptool (pip install esptool)")
+	if(NOT ESPTOOL)
+		message(WARNING "esptool not found: no flashable image or flash targets "
+			"(python3 -m venv ~/.espressif/exos/venv && ~/.espressif/exos/venv/bin/pip install esptool)")
+	endif()
+endif()
 
 find_package(Python3 COMPONENTS Interpreter QUIET)
 
@@ -146,9 +171,41 @@ function(exos_add_firmware TARGET)
 	target_link_options(${TARGET} PRIVATE
 		LINKER:-Map=$<TARGET_FILE_DIR:${TARGET}>/${TARGET}.map)
 	set_property(TARGET ${TARGET} APPEND PROPERTY LINK_DEPENDS
-		${EXOS_BOARD_LINKER_SCRIPT} ${EXOS_K}/kernel/machine/armv7m/sections.ld)
+		${EXOS_BOARD_LINKER_SCRIPT} ${EXOS_BOARD_LINK_DEPENDS})
 
 	set(_out "$<TARGET_FILE_DIR:${TARGET}>/${TARGET}")
+	if(EXOS_BOARD_IMAGE STREQUAL "esp")
+		# NOTE: no .hex / .bin with objcopy: code and data are far apart
+		add_custom_command(TARGET ${TARGET} POST_BUILD
+			COMMAND ${CMAKE_SIZE} $<TARGET_FILE:${TARGET}>
+			VERBATIM)
+		if(ESPTOOL)
+			# the image that the chip's ROM loads from the start of the flash
+			add_custom_command(TARGET ${TARGET} POST_BUILD
+				COMMAND ${ESPTOOL} --chip ${EXOS_BOARD_ESP_CHIP} elf2image
+					--flash-mode dio --flash-freq 80m
+					-o ${_out}.bin $<TARGET_FILE:${TARGET}>
+				VERBATIM)
+			if(Python3_Interpreter_FOUND)
+				set(_flash ${Python3_EXECUTABLE} ${EXOS_SDK_ROOT}/cmake/tools/esp_flash.py
+					${_out}.bin --esptool=${ESPTOOL} --chip=${EXOS_BOARD_ESP_CHIP})
+				if(EXOS_SERIAL_PORT)
+					list(APPEND _flash --port=${EXOS_SERIAL_PORT})
+				endif()
+				add_custom_target(${TARGET}-flash
+					COMMAND ${_flash}
+					DEPENDS ${TARGET}
+					USES_TERMINAL
+					VERBATIM)
+				add_custom_target(${TARGET}-run
+					COMMAND ${_flash} --monitor
+					DEPENDS ${TARGET}
+					USES_TERMINAL
+					VERBATIM)
+			endif()
+		endif()
+		return()
+	endif()
 	add_custom_command(TARGET ${TARGET} POST_BUILD
 		COMMAND ${CMAKE_OBJCOPY} -O ihex $<TARGET_FILE:${TARGET}> ${_out}.hex
 		COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE:${TARGET}> ${_out}.bin
