@@ -16,9 +16,17 @@ if(CMAKE_CROSSCOMPILING)
 	exos_add_app(console SOURCES console/main.c)
 	exos_add_app(nfc_reader SOURCES ${NFC_READER_SOURCES})
 	# also poll as an Apple VAS reader (iPhone Wallet passes), see nfc_reader/main.c
-	option(NFC_READER_VAS "nfc_reader: poll as an Apple VAS reader too" OFF)
+	option(NFC_READER_VAS "nfc_reader, nfc_ble: poll as an Apple VAS reader too" OFF)
 	if(NFC_READER_VAS)
 		target_compile_definitions(nfc_reader PRIVATE NFC_READER_VAS)
+	endif()
+	#   nfc_ble         the same reader, published over Bluetooth LE (see nfc_ble/ios)
+	if(EXOS_BOARD_HAS_BLE)
+		exos_add_app(nfc_ble SOURCES nfc_ble/main.c
+			${EXOS_K}/support/nfc/pn532.c ${EXOS_K}/support/nfc/pn532_ecp.c)
+		if(NFC_READER_VAS)
+			target_compile_definitions(nfc_ble PRIVATE NFC_READER_VAS)
+		endif()
 	endif()
 else()
 	# no host executable, only the <name>-<board> firmware targets

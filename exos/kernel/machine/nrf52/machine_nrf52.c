@@ -2,6 +2,9 @@
 #include <support/nrf52/nrf52.h>
 #include <kernel/memory.h>
 #include <kernel/panic.h>
+#ifdef EXOS_NRF52_SOFTDEVICE
+#include <support/nrf52/softdevice.h>
+#endif
 
 // NOTE: EasyDMA reaches all of the data RAM, so the heap is dma-able
 EXOS_MEM_FLAGS __machine_heap_flags = EXOS_MEMF_DMA;
@@ -22,7 +25,12 @@ void __machine_init()
 	}
 	NRF_CLOCK_INTENCLR = 0xFFFFFFFFUL;
 
-#ifndef NRF52_NO_HFXO
+#ifdef EXOS_NRF52_SOFTDEVICE
+	// NOTE: its calls are supervisor calls, which need interrupts unmasked.
+	// It also takes care of the crystal (the clock registers are its own)
+	__enable_irq();
+	nrf52_softdevice_enable();
+#elif !defined(NRF52_NO_HFXO)
 	// run from the 32MHz crystal; the internal RC is not accurate enough for
 	// uart baudrates (and neither for radio/usb)
 	if ((NRF_CLOCK_HFCLKSTAT & (NRF_CLOCK_HFCLKSTAT_SRC_XTAL | NRF_CLOCK_HFCLKSTAT_STATE_RUNNING)) !=
