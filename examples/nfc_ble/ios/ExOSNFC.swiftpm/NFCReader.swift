@@ -6,12 +6,16 @@ struct NFCTag: Equatable {
     let sak: UInt8
     let atqa: UInt16
     let id: [UInt8]
+    /// An iPhone / Apple Watch that accepted the selection of its Wallet
+    /// passes application (only a reader built with NFC_READER_VAS says so).
+    var wallet = false
 
     var idText: String {
         id.map { String(format: "%02X", $0) }.joined(separator: ":")
     }
 
     var typeText: String {
+        if wallet { return "iPhone / Apple Watch (Wallet)" }
         switch sak {
         case 0x00: return "MIFARE Ultralight / NTAG"
         case 0x08: return "MIFARE Classic 1K"
@@ -22,7 +26,8 @@ struct NFCTag: Equatable {
         }
     }
 
-    /// Value of the "tag" characteristic: state, SAK, ATQA (2), id length, id.
+    /// Value of the "tag" characteristic: state, SAK, ATQA (2), id length, id,
+    /// flags (bit 0: Wallet; older firmware does not send them).
     /// Returns nil for "no tag" and for anything malformed.
     static func decode(_ data: Data) -> NFCTag? {
         let bytes = [UInt8](data)
@@ -31,7 +36,8 @@ struct NFCTag: Equatable {
         guard length > 0, bytes.count >= 5 + length else { return nil }
         return NFCTag(sak: bytes[1],
                       atqa: UInt16(bytes[2]) << 8 | UInt16(bytes[3]),
-                      id: Array(bytes[5..<(5 + length)]))
+                      id: Array(bytes[5..<(5 + length)]),
+                      wallet: bytes.count > 5 + length && (bytes[5 + length] & 1) != 0)
     }
 }
 

@@ -14,6 +14,7 @@
 //   byte 2..3   ATQA, high byte first
 //   byte 4      length of the id (4, 7 or 10)
 //   byte 5...   id
+//   then        flags (NFC_BLE_TAGF_xxx)
 //
 // With no tag only byte 0 is sent.
 
@@ -27,6 +28,10 @@
 #define NFC_BLE_STATE_NO_TAG 0
 #define NFC_BLE_STATE_TAG 1
 
-#define NFC_BLE_TAG_MAX_LENGTH (5 + 10)
+// an iPhone / Apple Watch: it accepted the selection of its Wallet passes
+// (VAS) application. Only a firmware built with NFC_READER_VAS looks for it
+#define NFC_BLE_TAGF_WALLET (1<<0)
+
+#define NFC_BLE_TAG_MAX_LENGTH (5 + 10 + 1)
 
 #endif // EXAMPLES_NFC_BLE_H

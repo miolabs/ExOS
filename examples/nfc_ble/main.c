@@ -4,6 +4,12 @@
 // publishes the one on the reader in a Bluetooth LE characteristic, see
 // nfc_ble.h. The app in examples/nfc_ble/ios shows them on an iPad / iPhone.
 //
+// Built with NFC_READER_VAS (cmake -DNFC_READER_VAS=ON) it also polls as an
+// Apple VAS reader, as nfc_reader does: an iPhone answers without Wallet being
+// opened, and is published with NFC_BLE_TAGF_WALLET when it accepts the
+// selection of its Wallet passes application. Cards and tags are read the
+// same either way.
+//
 // Leds: blue while a central is connected, green while a tag is on the reader,
 // red if the PN532 does not answer.
 //
@@ -11,6 +17,15 @@
 
 #include "nfc_ble.h"
 #include <support/nfc/pn532.h>
+#ifdef NFC_READER_VAS
+#include <support/nfc/pn532_ecp.h>
+// NOTE: the ECP frame only goes out between polls, so the poll is short
+#define POLL_TIMEOUT 200	// ms
+#define POLL_MISSES 3
+#else
+#define POLL_TIMEOUT 300	// ms
+#define POLL_MISSES 2
+#endif
 #include <support/bluetooth/ble/peripheral.h>
 #include <kernel/io.h>
 #include <time.h>
@@ -57,17 +72,26 @@ static void _sleep_ms(unsigned ms)
 	nanosleep(&ts, &ts);
 }
 
+// a phone gives a new random id (4 bytes, the first is 08) every time it is
+// activated, which is at every poll
+static bool _random_id(const pn532_target_t *target)
+{
+	return target->UIDLength == 4 && target->UID[0] == 0x08;
+}
+
 static bool _same_tag(const pn532_target_t *a, const pn532_target_t *b)
 {
 	if (a->UIDLength != b->UIDLength)
 		return false;
+	if (_random_id(a) && _random_id(b) && a->SAK == b->SAK)
+		return true;
 	for (unsigned i = 0; i < a->UIDLength; i++)
 		if (a->UID[i] != b->UID[i]) return false;
 	return true;
 }
 
 // target = NULL: no tag
-static void _publish(const pn532_target_t *target)
+static void _publish(const pn532_target_t *target, unsigned char flags)
 {
 	unsigned char value[NFC_BLE_TAG_MAX_LENGTH];
 	unsigned length = 0;
@@ -80,11 +104,13 @@ static void _publish(const pn532_target_t *target)
 		value[length++] = target->UIDLength;
 		for (unsigned i = 0; i < target->UIDLength; i++)
 			value[length++] = target->UID[i];
+		value[length++] = flags;
 
 		printf("nfc_ble: tag");
 		for (unsigned i = 0; i < target->UIDLength; i++)
 			printf(" %02X", target->UID[i]);
-		printf(" (SAK %02X)\n", target->SAK);
+		printf(" (SAK %02X)%s\n", target->SAK,
+			(flags & NFC_BLE_TAGF_WALLET) ? ", Wallet passes application" : "");
 	}
 	else
 	{
@@ -136,19 +162,39 @@ int main(void)
 		printf("nfc_ble: PN5%02X firmware %u.%u, waiting for a tag\n",
 			version.IC, version.Version, version.Revision);
 
+#ifdef NFC_READER_VAS
+		// the ECP frame needs the field on
+		pn532_rf_field(&pn, true);
+		printf("nfc_ble: polling as an Apple VAS reader\n");
+#endif
+
 		pn532_target_t last = { .UIDLength = 0 };
 		unsigned missed = 0;
 		while (1)
 		{
 			pn532_target_t target;
-			error = pn532_read_passive_target(&pn, &target, 300);
+#ifdef NFC_READER_VAS
+			// NOTE: its result does not matter, nothing answers it
+			pn532_ecp_send(&pn, PN532_ECP_VAS_ONLY);
+#endif
+			error = pn532_read_passive_target(&pn, &target, POLL_TIMEOUT);
 			if (error == PN532_OK)
 			{
 				missed = 0;
 				board_led_set(LED_STATUS, true);
 				if (!_same_tag(&target, &last))
 				{
-					_publish(&target);
+					unsigned char flags = 0;
+#ifdef NFC_READER_VAS
+					if (target.SAK & PN532_SAKF_ISO14443_4)
+					{
+						unsigned char answer[PN532_MAX_DATA - 3];
+						unsigned length;
+						if (pn532_vas_select(&pn, &target, answer, sizeof(answer), &length) == PN532_OK)
+							flags |= NFC_BLE_TAGF_WALLET;
+					}
+#endif
+					_publish(&target, flags);
 					last = target;
 				}
 				_sleep_ms(200);
@@ -157,9 +203,9 @@ int main(void)
 			{
 				// NOTE: a tag that stays is found on every poll, so a couple
 				// of misses in a row mean that it has gone
-				if (last.UIDLength != 0 && ++missed >= 2)
+				if (last.UIDLength != 0 && ++missed >= POLL_MISSES)
 				{
-					_publish(NULL);
+					_publish(NULL, 0);
 					last.UIDLength = 0;
 				}
 				board_led_set(LED_STATUS, false);

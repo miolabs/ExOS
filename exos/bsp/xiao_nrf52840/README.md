@@ -170,7 +170,9 @@ Configured with `-DNFC_READER_VAS=ON` it also polls as an Apple VAS reader:
 an iPhone then answers without Wallet being opened, and the example selects
 its Wallet passes application (`support/nfc/pn532_ecp.h`; from public reverse
 engineering, not Apple's specification). Cards and tags read the same with
-the switch on or off; `-DNFC_READER_VAS=OFF` goes back.
+the switch on or off; `-DNFC_READER_VAS=OFF` goes back. The same switch
+does it for `nfc_ble` (below), which then tells the app when what is on the
+reader is an iPhone with Wallet.
 
 > Tried on a XIAO nRF52840 with a PN532 module V3 (firmware 1.6): tags are
 > detected and read. The write calls of the driver have not been tried.
